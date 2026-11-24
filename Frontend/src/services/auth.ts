@@ -25,6 +25,24 @@ export interface UpdateProfilePayload {
 }
 
 export const authService = {
+  async getStoredSession(): Promise<{ user: User | null; token: string | null } | null> {
+    try {
+      const { token, userJson } = await motionSensorService.getStoredSession();
+      if (!token) return null;
+      let user: User | null = null;
+      if (userJson) {
+        try {
+          user = JSON.parse(userJson);
+        } catch {
+          user = null;
+        }
+      }
+      return { user, token };
+    } catch {
+      return null;
+    }
+  },
+
   async login(credentials: LoginCredentials): Promise<AuthResponse> {
     const response = await api.post<{ success: boolean; data: AuthResponse }>(
       API_ENDPOINTS.AUTH.LOGIN,
@@ -32,6 +50,7 @@ export const authService = {
     );
     const authData = response.data.data;
     setAuthToken(authData.token);
+    await motionSensorService.saveStoredSession(authData.token, JSON.stringify(authData.user));
     motionSensorService.syncNativeConfig({
       authToken: authData.token,
       apiBaseUrl: API_BASE_URL,
@@ -48,6 +67,7 @@ export const authService = {
     );
     const authData = response.data.data;
     setAuthToken(authData.token);
+    await motionSensorService.saveStoredSession(authData.token, JSON.stringify(authData.user));
     motionSensorService.syncNativeConfig({
       authToken: authData.token,
       apiBaseUrl: API_BASE_URL,
@@ -64,6 +84,7 @@ export const authService = {
     );
     const authData = response.data.data;
     setAuthToken(authData.token);
+    await motionSensorService.saveStoredSession(authData.token, JSON.stringify(authData.user));
     motionSensorService.syncNativeConfig({
       authToken: authData.token,
       apiBaseUrl: API_BASE_URL,
@@ -100,6 +121,7 @@ export const authService = {
       // Ignore network errors during logout
     } finally {
       setAuthToken(null);
+      await motionSensorService.clearStoredSession();
       motionSensorService.syncNativeConfig({ authToken: '' });
     }
   },

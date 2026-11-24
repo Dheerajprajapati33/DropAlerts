@@ -101,14 +101,24 @@ class FallMonitorService : Service() {
     }
 
     val intervalMs = intent?.getIntExtra(EXTRA_INTERVAL_MS, 20) ?: 20
-    val notification = buildNotification()
+    val notification = try {
+      buildNotification()
+    } catch (_: Exception) {
+      NotificationCompat.Builder(this, CHANNEL_ID)
+        .setContentTitle("DropAlert Protection Active")
+        .setContentText("Continuous 24/7 fall detection running in background")
+        .setSmallIcon(R.mipmap.ic_launcher)
+        .setOngoing(true)
+        .setPriority(NotificationCompat.PRIORITY_LOW)
+        .build()
+    }
 
     try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         startForeground(
           NOTIFICATION_ID,
           notification,
-          ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH or ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+          ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         )
       } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         startForeground(
@@ -119,9 +129,8 @@ class FallMonitorService : Service() {
       } else {
         startForeground(NOTIFICATION_ID, notification)
       }
-    } catch (_: Exception) {
-      // Fallback
-      startForeground(NOTIFICATION_ID, notification)
+    } catch (e: Exception) {
+      android.util.Log.w("FallMonitorService", "startForeground error (handled): ${e.message}")
     }
 
     acquireWakeLock()
@@ -132,47 +141,17 @@ class FallMonitorService : Service() {
 
   override fun onTaskRemoved(rootIntent: Intent?) {
     super.onTaskRemoved(rootIntent)
-    // Main UI was swiped away from Recents, but this service in :fallmonitor continues running.
-    // Set an AlarmManager heartbeat just in case OS tries to freeze this process.
-    scheduleWatchdogAlarm(this)
+    // Main UI was swiped away from Recents, but this service continues running as a Foreground Service.
+    // START_STICKY ensures the OS automatically preserves the service without illegal background alarms.
   }
 
   override fun onDestroy() {
     MotionSensorHub.stop()
     releaseWakeLock()
-
-    // If monitoring is still enabled, schedule an automatic restart
-    if (DropAlertNativeConfig.isMonitoring(this)) {
-      scheduleWatchdogAlarm(this)
-    }
-
     super.onDestroy()
   }
 
   override fun onBind(intent: Intent?): IBinder? = null
-
-  private fun scheduleWatchdogAlarm(context: Context) {
-    try {
-      val restartIntent = Intent(context.applicationContext, FallMonitorService::class.java).apply {
-        action = ACTION_START
-        putExtra(EXTRA_INTERVAL_MS, 20)
-      }
-      val pendingIntent = PendingIntent.getService(
-        context.applicationContext,
-        4103,
-        restartIntent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-      )
-      val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-      alarmManager?.setAndAllowWhileIdle(
-        AlarmManager.RTC_WAKEUP,
-        System.currentTimeMillis() + 1000L,
-        pendingIntent
-      )
-    } catch (_: Exception) {
-      // Ignore
-    }
-  }
 
   private fun acquireWakeLock() {
     if (wakeLock?.isHeld == true) return
@@ -215,6 +194,9 @@ class FallMonitorService : Service() {
 
   private fun buildNotification(): Notification {
     val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+      ?: Intent(this, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+      }
     val pendingIntent = PendingIntent.getActivity(
       this,
       0,

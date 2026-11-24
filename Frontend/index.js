@@ -2,14 +2,17 @@
  * @format
  */
 
+import '@react-native-firebase/app';
 import { AppRegistry } from 'react-native';
 import App from './App';
 import { name as appName } from './app.json';
 
 try {
-  const messaging = require('@react-native-firebase/messaging')?.default;
-  if (typeof messaging === 'function') {
-    messaging().setBackgroundMessageHandler(async (remoteMessage) => {
+  const mod = require('@react-native-firebase/messaging');
+  const getMessaging = mod?.getMessaging || mod?.default || (typeof mod === 'function' ? mod : null);
+  const msg = typeof getMessaging === 'function' ? getMessaging() : null;
+  if (msg && typeof msg.setBackgroundMessageHandler === 'function') {
+    msg.setBackgroundMessageHandler(async (remoteMessage) => {
       console.log('Background FCM message received:', remoteMessage?.data?.type || remoteMessage?.messageId);
     });
   }

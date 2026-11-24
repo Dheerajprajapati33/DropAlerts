@@ -175,6 +175,8 @@ export const reportFall = asyncHandler(async (req, res) => {
     recipients: recipients.map((d) => d._id),
   });
 
+  console.log(`[FALL REPORT] Fall detected on "${fall.deviceName}". Found ${recipients.length} recipient device(s).`);
+
   const delivery = await deliverAlertToRecipients({
     recipients,
     alertId: alert._id,
@@ -188,6 +190,8 @@ export const reportFall = asyncHandler(async (req, res) => {
       ...(fall.impactForce !== undefined ? { impactForce: String(fall.impactForce) } : {}),
     },
   });
+
+  console.log('[FALL REPORT] Push delivery results:', delivery.map((d) => ({ device: String(d.device), status: d.status })));
 
   alert.delivery = delivery;
   if (delivery.some((x) => x.status === 'sent')) {

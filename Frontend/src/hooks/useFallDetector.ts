@@ -20,16 +20,19 @@ export function useFallDetector(isAuthenticated: boolean): void {
   }, [sensitivity]);
 
   useEffect(() => {
-    motionSensorService.syncNativeConfig({ isMonitoring });
     if (!isAuthenticated || !isMonitoring) {
-      fallMonitorRuntime.stop(dispatch);
+      motionSensorService.syncNativeConfig({ isMonitoring: false });
+      fallMonitorRuntime.stop(dispatch, true);
       return;
     }
 
+    motionSensorService.syncNativeConfig({ isMonitoring: true });
     fallMonitorRuntime.start(sensitivity, dispatch);
 
     return () => {
-      fallMonitorRuntime.stop(dispatch);
+      // Detach only JS listeners so the native Android Foreground Service
+      // remains active 24/7 in the background when the app is swiped away.
+      fallMonitorRuntime.detachJsListeners(dispatch);
     };
   }, [isAuthenticated, isMonitoring, dispatch]);
 

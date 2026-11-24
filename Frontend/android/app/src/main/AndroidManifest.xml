@@ -43,9 +43,8 @@
         android:name=".FallMonitorService"
         android:enabled="true"
         android:exported="false"
-        android:process=":fallmonitor"
         android:stopWithTask="false"
-        android:foregroundServiceType="health|dataSync">
+        android:foregroundServiceType="specialUse|dataSync">
         <property
           android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
           android:value="Continuous motion sensor monitoring for fall detection" />
@@ -53,8 +52,7 @@
 
       <receiver
         android:name=".FallActionReceiver"
-        android:exported="false"
-        android:process=":fallmonitor">
+        android:exported="false">
         <intent-filter>
           <action android:name="com.dropalert.ACTION_CANCEL_FALL" />
           <action android:name="com.dropalert.ACTION_SEND_FALL_NOW" />

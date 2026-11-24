@@ -1,10 +1,11 @@
-import React, { useEffect } from 'react';
-import { View, StyleSheet, StatusBar } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, StyleSheet, StatusBar, ActivityIndicator, Text } from 'react-native';
 import { useAppDispatch, useAppSelector } from '../redux/hooks';
 import { AuthNavigator } from './AuthNavigator';
 import { MainNavigator } from './MainNavigator';
 import { NearbyAlertModal } from '../components/NearbyAlertModal';
 import { FallCountdownModal } from '../components/FallCountdownModal';
+import { FallAlertLogo } from '../components/Icons';
 import { useFallDetector } from '../hooks/useFallDetector';
 import {
   initializeProximityNetwork,
@@ -17,7 +18,7 @@ import {
   registerFcmToken,
   setFcmToken,
 } from '../redux/slices/notificationSlice';
-import { clearAuth } from '../redux/slices/authSlice';
+import { clearAuth, setCredentials, fetchCurrentUser } from '../redux/slices/authSlice';
 import {
   fetchDevices,
   generatePairCode,
@@ -26,11 +27,12 @@ import {
 } from '../redux/slices/deviceSlice';
 import { fetchAlerts, fetchEmergencyContacts, resetAlerts } from '../redux/slices/alertSlice';
 import { fetchFallHistory, resetFalls } from '../redux/slices/fallSlice';
-import { setUnauthorizedHandler } from '../services/api';
+import { setAuthToken, setUnauthorizedHandler } from '../services/api';
+import authService from '../services/auth';
 import notificationService from '../services/notifications';
 import motionSensorService from '../services/motionSensor';
 import nearbyAlertService from '../services/nearbyAlertService';
-import { getClientDeviceId } from '../services/deviceIdentity';
+import { getClientDeviceId, initClientDeviceId } from '../services/deviceIdentity';
 import { API_BASE_URL } from '../config/api.config';
 import { NearbyAlert } from '../types/NearbyAlert';
 
@@ -39,8 +41,47 @@ export const AppNavigator: React.FC = () => {
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const user = useAppSelector((state) => state.auth.user);
   const fcmToken = useAppSelector((state) => state.notification.fcmToken);
+  const [isRestoringSession, setIsRestoringSession] = useState(true);
 
   useFallDetector(isAuthenticated);
+
+  useEffect(() => {
+    let active = true;
+
+    const safetyTimer = setTimeout(() => {
+      if (active) {
+        setIsRestoringSession(false);
+      }
+    }, 1200);
+
+    const restoreSession = async () => {
+      try {
+        await initClientDeviceId();
+        const stored = await authService.getStoredSession();
+        if (stored?.token && active) {
+          setAuthToken(stored.token);
+          if (stored.user) {
+            dispatch(setCredentials({ user: stored.user, token: stored.token }));
+          }
+          dispatch(fetchCurrentUser());
+        }
+      } catch (err) {
+        console.warn('Session restoration error:', err);
+      } finally {
+        if (active) {
+          clearTimeout(safetyTimer);
+          setIsRestoringSession(false);
+        }
+      }
+    };
+
+    restoreSession();
+
+    return () => {
+      active = false;
+      clearTimeout(safetyTimer);
+    };
+  }, [dispatch]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -56,12 +97,14 @@ export const AppNavigator: React.FC = () => {
     let active = true;
 
     const bootstrapMessagingAndProximity = async () => {
+      await initClientDeviceId();
       await notificationService.requestNotificationPermission();
       const token = await notificationService.getFcmToken();
       if (!active) return;
 
       if (token) {
         dispatch(setFcmToken(token));
+        dispatch(registerFcmToken(token));
       }
       dispatch(initializeProximityNetwork(token));
     };
@@ -137,8 +180,13 @@ export const AppNavigator: React.FC = () => {
     const deviceName = `${user.name || 'My'}'s Phone`;
 
     const bootstrapSession = async () => {
+      await initClientDeviceId();
+      const currentToken = fcmToken || (await notificationService.getFcmToken());
+      if (currentToken && !fcmToken) {
+        dispatch(setFcmToken(currentToken));
+      }
       try {
-        await dispatch(registerSelfDevice({ name: deviceName, fcmToken })).unwrap();
+        await dispatch(registerSelfDevice({ name: deviceName, fcmToken: currentToken })).unwrap();
       } catch {
         // Keep loading remaining session resources even if self registration retries later
       }
@@ -152,8 +200,8 @@ export const AppNavigator: React.FC = () => {
         apiBaseUrl: API_BASE_URL,
       });
 
-      if (fcmToken) {
-        dispatch(registerFcmToken(fcmToken));
+      if (currentToken) {
+        dispatch(registerFcmToken(currentToken));
       }
       dispatch(generatePairCode(deviceName));
       dispatch(fetchDevices());
@@ -169,6 +217,18 @@ export const AppNavigator: React.FC = () => {
     };
   }, [isAuthenticated, user?.id, fcmToken, dispatch, user]);
 
+  if (isRestoringSession) {
+    return (
+      <View style={[styles.container, styles.splashContainer]}>
+        <StatusBar barStyle="light-content" />
+        <FallAlertLogo size={76} />
+        <Text style={styles.splashTitle}>DropAlert</Text>
+        <Text style={styles.splashSubtitle}>Always-On Fall Protection</Text>
+        <ActivityIndicator size="large" color="#3B82F6" style={styles.splashLoader} />
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
@@ -183,6 +243,27 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#070B14',
+  },
+  splashContainer: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  splashTitle: {
+    fontSize: 32,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    marginTop: 18,
+    letterSpacing: 0.5,
+  },
+  splashSubtitle: {
+    fontSize: 14,
+    color: '#94A3B8',
+    marginTop: 6,
+    letterSpacing: 0.2,
+  },
+  splashLoader: {
+    marginTop: 28,
   },
 });
 

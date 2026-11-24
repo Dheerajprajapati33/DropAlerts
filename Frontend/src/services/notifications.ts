@@ -1,4 +1,4 @@
-import { Alert, PermissionsAndroid, Platform } from 'react-native';
+import { Alert, PermissionsAndroid, Platform, Vibration } from 'react-native';
 import api from './api';
 import { API_ENDPOINTS } from '../config/api.config';
 import { getClientDeviceId } from './deviceIdentity';
@@ -20,9 +20,18 @@ export interface InboxNotificationItem {
 
 function getFirebaseMessaging(): any | null {
   try {
-    // Lazy-require so Jest/non-native test runners do not fail at import time
+    // Supports both Firebase modular SDK (v27+) and legacy React Native Firebase export styles
     const mod = require('@react-native-firebase/messaging');
-    return typeof mod?.default === 'function' ? mod.default() : null;
+    if (typeof mod?.getMessaging === 'function') {
+      return mod.getMessaging();
+    }
+    if (typeof mod?.default === 'function') {
+      return mod.default();
+    }
+    if (typeof mod === 'function') {
+      return mod();
+    }
+    return null;
   } catch {
     return null;
   }
@@ -120,10 +129,15 @@ export const notificationService = {
   },
 
   displayEmergencyNotification(payload: NotificationPayload): void {
+    try {
+      Vibration.vibrate([0, 800, 400, 800, 400, 800], false);
+    } catch {
+      // Ignore
+    }
     Alert.alert(
       `🚨 ${payload.title}`,
       `${payload.body}\n\nCheck connected device status immediately.`,
-      [{ text: 'OK' }]
+      [{ text: 'OK', onPress: () => { try { Vibration.cancel(); } catch {} } }]
     );
   },
 };

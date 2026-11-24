@@ -1,11 +1,30 @@
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 
 let cachedDeviceId: string | null = null;
 
 /**
- * Generates a stable installation/session identifier for this Android client.
- * Sent via `x-device-id` header and `/devices` registration so the backend can
- * distinguish the caller's own phone from paired remote devices.
+ * Initializes and persists a stable device identifier stored in Android SharedPreferences
+ * so pairing and device sessions remain permanently linked across restarts and reboots.
+ */
+export async function initClientDeviceId(): Promise<string> {
+  if (cachedDeviceId) return cachedDeviceId;
+  try {
+    const mod = NativeModules?.MotionSensorModule;
+    if (mod && typeof mod.getOrCreateDeviceId === 'function') {
+      const nativeId = await mod.getOrCreateDeviceId();
+      if (nativeId && typeof nativeId === 'string' && nativeId.trim()) {
+        cachedDeviceId = nativeId.trim();
+        return cachedDeviceId;
+      }
+    }
+  } catch {
+    // Fallback if native module not ready
+  }
+  return getClientDeviceId();
+}
+
+/**
+ * Returns the current cached installation identifier for this client.
  */
 export function getClientDeviceId(): string {
   if (!cachedDeviceId) {

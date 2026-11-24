@@ -6,6 +6,7 @@ import authService, {
   UpdateProfilePayload,
 } from '../../services/auth';
 import { setAuthToken } from '../../services/api';
+import motionSensorService from '../../services/motionSensor';
 
 export interface AuthState {
   user: User | null;
@@ -114,6 +115,7 @@ export const authSlice = createSlice({
       state.isLoading = false;
       state.error = null;
       setAuthToken(null);
+      motionSensorService.clearStoredSession();
     },
   },
   extraReducers: (builder) => {
@@ -151,6 +153,9 @@ export const authSlice = createSlice({
 
     builder.addCase(fetchCurrentUser.fulfilled, (state, action) => {
       state.user = action.payload;
+      if (state.token) {
+        motionSensorService.saveStoredSession(state.token, JSON.stringify(action.payload));
+      }
     });
 
     builder.addCase(updateUserProfile.pending, (state) => {
@@ -160,6 +165,9 @@ export const authSlice = createSlice({
     builder.addCase(updateUserProfile.fulfilled, (state, action) => {
       state.isLoading = false;
       state.user = action.payload;
+      if (state.token) {
+        motionSensorService.saveStoredSession(state.token, JSON.stringify(action.payload));
+      }
     });
     builder.addCase(updateUserProfile.rejected, (state, action) => {
       state.isLoading = false;

@@ -11,6 +11,7 @@ object DropAlertNativeConfig {
   private const val PREFS_NAME = "dropalert_native_prefs"
 
   private const val KEY_AUTH_TOKEN = "auth_token"
+  private const val KEY_USER_DATA = "user_data"
   private const val KEY_DEVICE_ID = "device_id"
   private const val KEY_DEVICE_NAME = "device_name"
   private const val KEY_API_BASE_URL = "api_base_url"
@@ -47,8 +48,25 @@ object DropAlertNativeConfig {
     editor.apply()
   }
 
+  fun saveUserData(context: Context, userJson: String?) {
+    val editor = prefs(context).edit()
+    if (userJson != null) {
+      editor.putString(KEY_USER_DATA, userJson)
+    } else {
+      editor.remove(KEY_USER_DATA)
+    }
+    editor.apply()
+  }
+
+  fun getUserData(context: Context): String? =
+    prefs(context).getString(KEY_USER_DATA, null)
+
+  fun clearAuth(context: Context) {
+    prefs(context).edit().remove(KEY_AUTH_TOKEN).remove(KEY_USER_DATA).apply()
+  }
+
   fun clearAuthToken(context: Context) {
-    prefs(context).edit().remove(KEY_AUTH_TOKEN).apply()
+    prefs(context).edit().remove(KEY_AUTH_TOKEN).remove(KEY_USER_DATA).apply()
   }
 
   fun getAuthToken(context: Context): String? =

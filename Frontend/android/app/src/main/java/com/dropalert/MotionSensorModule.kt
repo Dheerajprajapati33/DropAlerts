@@ -53,17 +53,21 @@ class MotionSensorModule(private val reactContext: ReactApplicationContext) :
   }
 
   init {
-    MotionSensorHub.attachReactContext(reactContext)
-    val filter = IntentFilter().apply {
-      addAction(MotionSensorHub.ACTION_BROADCAST_FALL_DETECTED)
-      addAction(MotionSensorHub.ACTION_BROADCAST_FALL_CANCELLED)
+    try {
+      MotionSensorHub.attachReactContext(reactContext)
+      val filter = IntentFilter().apply {
+        addAction(MotionSensorHub.ACTION_BROADCAST_FALL_DETECTED)
+        addAction(MotionSensorHub.ACTION_BROADCAST_FALL_CANCELLED)
+      }
+      ContextCompat.registerReceiver(
+        reactContext,
+        fallReceiver,
+        filter,
+        ContextCompat.RECEIVER_NOT_EXPORTED
+      )
+    } catch (e: Exception) {
+      android.util.Log.w("MotionSensorModule", "registerReceiver error: ${e.message}")
     }
-    ContextCompat.registerReceiver(
-      reactContext,
-      fallReceiver,
-      filter,
-      ContextCompat.RECEIVER_NOT_EXPORTED
-    )
   }
 
   override fun onCatalystInstanceDestroy() {
@@ -88,6 +92,79 @@ class MotionSensorModule(private val reactContext: ReactApplicationContext) :
   @ReactMethod
   fun isMonitoring(promise: Promise) {
     promise.resolve(DropAlertNativeConfig.isMonitoring(reactContext))
+  }
+
+  @ReactMethod
+  fun getOrCreateDeviceId(promise: Promise) {
+    try {
+      var id = DropAlertNativeConfig.getDeviceId(reactContext)
+      if (id.isEmpty() || id == "android-native-device") {
+        val rand = java.util.UUID.randomUUID().toString().substring(0, 8)
+        id = "android-${Build.VERSION.SDK_INT}-${System.currentTimeMillis().toString(36)}-$rand"
+        DropAlertNativeConfig.saveConfig(
+          context = reactContext,
+          authToken = null,
+          deviceId = id,
+          deviceName = null,
+          apiBaseUrl = null,
+          sensitivity = null,
+          isMonitoring = null,
+          latitude = null,
+          longitude = null
+        )
+      }
+      promise.resolve(id)
+    } catch (e: Exception) {
+      promise.reject("DEVICE_ID_ERROR", e.message)
+    }
+  }
+
+  @ReactMethod
+  fun getStoredSession(promise: Promise) {
+    try {
+      val token = DropAlertNativeConfig.getAuthToken(reactContext)
+      val userJson = DropAlertNativeConfig.getUserData(reactContext)
+      val result = Arguments.createMap().apply {
+        putString("token", token)
+        putString("userJson", userJson)
+      }
+      promise.resolve(result)
+    } catch (e: Exception) {
+      promise.reject("GET_SESSION_ERROR", e.message)
+    }
+  }
+
+  @ReactMethod
+  fun saveStoredSession(token: String?, userJson: String?, promise: Promise) {
+    try {
+      if (token != null && token.isNotBlank()) {
+        DropAlertNativeConfig.saveConfig(
+          context = reactContext,
+          authToken = token,
+          deviceId = null,
+          deviceName = null,
+          apiBaseUrl = null,
+          sensitivity = null,
+          isMonitoring = null,
+          latitude = null,
+          longitude = null
+        )
+      }
+      DropAlertNativeConfig.saveUserData(reactContext, userJson)
+      promise.resolve(true)
+    } catch (e: Exception) {
+      promise.reject("SAVE_SESSION_ERROR", e.message)
+    }
+  }
+
+  @ReactMethod
+  fun clearStoredSession(promise: Promise) {
+    try {
+      DropAlertNativeConfig.clearAuth(reactContext)
+      promise.resolve(true)
+    } catch (e: Exception) {
+      promise.reject("CLEAR_SESSION_ERROR", e.message)
+    }
   }
 
   @ReactMethod

@@ -5,6 +5,7 @@ import NearbyPresence from '../models/NearbyPresence.js';
 const INVALID_TOKEN_CODES = new Set([
   'messaging/registration-token-not-registered',
   'messaging/invalid-registration-token',
+  'messaging/invalid-argument',
 ]);
 
 async function cleanupInvalidToken(token) {
@@ -13,6 +14,7 @@ async function cleanupInvalidToken(token) {
       Device.updateMany({ fcmToken: token }, { $unset: { fcmToken: 1 } }),
       NearbyPresence.updateMany({ fcmToken: token }, { $set: { isActive: false } }),
     ]);
+    console.log(`[PUSH] Cleaned up invalid token: ${token.slice(0, 15)}...`);
   } catch (cleanupErr) {
     console.error('Token cleanup error:', cleanupErr.message);
   }
@@ -20,6 +22,9 @@ async function cleanupInvalidToken(token) {
 
 export async function sendPush(token, title, body, data = {}) {
   if (!messaging || !token) return { status: 'skipped' };
+  if (typeof token !== 'string' || token.startsWith('guest_') || token.length < 20) {
+    return { status: 'skipped', reason: 'invalid_token_format' };
+  }
   try {
     await messaging.send({
       token,
@@ -28,11 +33,12 @@ export async function sendPush(token, title, body, data = {}) {
       android: {
         priority: 'high',
         notification: {
-          channelId: 'fall_alerts',
-          sound: 'fall_alert',
+          channelId: 'dropalert_emergency_alert_channel',
+          sound: 'default',
         },
       },
     });
+    console.log(`[PUSH] Emergency alert sent to recipient (token: ${token.slice(0, 10)}...)`);
     return { status: 'sent' };
   } catch (e) {
     const code = e.code || e.errorInfo?.code;

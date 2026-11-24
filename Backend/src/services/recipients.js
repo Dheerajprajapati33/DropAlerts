@@ -68,10 +68,21 @@ export async function deliverAlertToRecipients({
     }
 
     const notificationsEnabled = d.settings?.notifications !== false;
-    const result =
-      notificationsEnabled && d.fcmToken
-        ? await sendPush(d.fcmToken, title, body, data)
-        : { status: 'skipped' };
+    const hasValidToken =
+      typeof d.fcmToken === 'string' &&
+      d.fcmToken.trim().length > 20 &&
+      !d.fcmToken.startsWith('guest_');
+
+    let result = { status: 'skipped' };
+    if (!notificationsEnabled) {
+      console.log(`[RECIPIENTS] Device ${d.name} (${d._id}) notifications are disabled in settings.`);
+      result = { status: 'skipped', reason: 'notifications_disabled' };
+    } else if (!hasValidToken) {
+      console.log(`[RECIPIENTS] Device ${d.name} (${d._id}) has no valid FCM push token (fcmToken: ${d.fcmToken ? 'invalid format' : 'null'}).`);
+      result = { status: 'skipped', reason: 'missing_or_invalid_fcm_token' };
+    } else {
+      result = await sendPush(d.fcmToken, title, body, data);
+    }
 
     delivery.push({
       device: d._id,

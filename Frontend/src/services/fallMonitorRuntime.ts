@@ -66,18 +66,38 @@ class FallMonitorRuntime {
 
     const started = await motionSensorService.startMonitoring(20);
     if (!started) {
-      this.stop(dispatch);
+      this.stop(dispatch, true);
     }
   }
 
-  stop(dispatch?: AppDispatch): void {
+  /**
+   * Detaches only JS listeners and resets JS engine without stopping the native
+   * Android 24/7 background Foreground Service. Used when React components unmount
+   * or the app UI is closed/swiped away from Recents.
+   */
+  detachJsListeners(dispatch?: AppDispatch): void {
     this.stopSimulation();
     if (this.unsubscribeSensor) {
       this.unsubscribeSensor();
       this.unsubscribeSensor = null;
     }
-    if (this.isRunning) {
-      this.isRunning = false;
+    this.isRunning = false;
+    this.engine?.reset();
+    (dispatch || this.activeDispatch)?.(setDetectorStage('normal'));
+  }
+
+  /**
+   * Completely stops fall monitoring. When stopNativeService is true, also
+   * terminates the Android Foreground Service and unregisters native hardware sensors.
+   */
+  stop(dispatch?: AppDispatch, stopNativeService = true): void {
+    this.stopSimulation();
+    if (this.unsubscribeSensor) {
+      this.unsubscribeSensor();
+      this.unsubscribeSensor = null;
+    }
+    this.isRunning = false;
+    if (stopNativeService) {
       motionSensorService.stopMonitoring();
     }
     this.engine?.reset();

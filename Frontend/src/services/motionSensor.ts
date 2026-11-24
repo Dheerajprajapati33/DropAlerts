@@ -63,6 +63,48 @@ export const motionSensorService = {
     }
   },
 
+  async getStoredSession(): Promise<{ token: string | null; userJson: string | null }> {
+    const mod = getNativeModule();
+    if (!mod || typeof mod.getStoredSession !== 'function') {
+      return { token: null, userJson: null };
+    }
+    try {
+      const res = await mod.getStoredSession();
+      return {
+        token: res?.token || null,
+        userJson: res?.userJson || null,
+      };
+    } catch {
+      return { token: null, userJson: null };
+    }
+  },
+
+  async saveStoredSession(token: string | null, userJson: string | null): Promise<boolean> {
+    const mod = getNativeModule();
+    if (!mod || typeof mod.saveStoredSession !== 'function') {
+      return false;
+    }
+    try {
+      return Boolean(await mod.saveStoredSession(token, userJson));
+    } catch (err) {
+      console.warn('Failed to saveStoredSession:', err);
+      return false;
+    }
+  },
+
+  async clearStoredSession(): Promise<boolean> {
+    const mod = getNativeModule();
+    if (!mod || typeof mod.clearStoredSession !== 'function') {
+      return false;
+    }
+    try {
+      return Boolean(await mod.clearStoredSession());
+    } catch (err) {
+      console.warn('Failed to clearStoredSession:', err);
+      return false;
+    }
+  },
+
   async cancelPendingFall(reason = 'Cancelled by user in app'): Promise<boolean> {
     const mod = getNativeModule();
     if (!mod || typeof mod.cancelPendingFall !== 'function') {

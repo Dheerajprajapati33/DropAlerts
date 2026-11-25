@@ -62,17 +62,18 @@ export const syncLocation = asyncHandler(async (req, res) => {
   });
 });
 
-export const broadcast100mSOS = asyncHandler(async (req, res) => {
-  const { latitude, longitude, radiusMeters, incidentType, message, impactG, senderFcmToken } =
-    req.body || {};
-  const { lat, lng } = parseCoords(latitude, longitude);
-
+export async function broadcastToNearbyBystanders({
+  lat,
+  lng,
+  radiusMeters = 3000,
+  incidentType = 'fall',
+  message = null,
+  impactG = null,
+  senderUserId = null,
+  senderFcmToken = null,
+}) {
   const radius =
     typeof radiusMeters === 'number' && radiusMeters > 0 ? Math.min(radiusMeters, 5000) : 3000;
-
-  if (incidentType !== undefined && !ALLOWED_INCIDENT_TYPES.includes(incidentType)) {
-    throw new HttpError(400, 'incidentType must be fall, sos, or emergency');
-  }
   const resolvedType = incidentType || 'fall';
   const resolvedMessage = message
     ? String(message).trim()
@@ -91,8 +92,8 @@ export const broadcast100mSOS = asyncHandler(async (req, res) => {
   if (typeof senderFcmToken === 'string' && senderFcmToken.trim()) {
     query.fcmToken = { $ne: senderFcmToken.trim() };
   }
-  if (req.userId) {
-    query.userId = { $ne: req.userId };
+  if (senderUserId) {
+    query.userId = { $ne: senderUserId };
   }
 
   const nearbyNodes = await NearbyPresence.find(query).limit(200);
@@ -123,17 +124,42 @@ export const broadcast100mSOS = asyncHandler(async (req, res) => {
         approxLocation: `Within ~${approxDistStr} (Near your vicinity)`,
         timestamp: nowIso,
         isPaired: 'false',
-        ...(impactG !== undefined ? { impactG: String(impactG) } : {}),
+        ...(impactG !== undefined && impactG !== null ? { impactG: String(impactG) } : {}),
       });
     })
   );
 
-  res.json({
-    success: true,
+  return {
     alertId,
     devicesNotified: nearbyNodes.length,
     radiusMeters: radius,
     timestamp: nowIso,
+  };
+}
+
+export const broadcast100mSOS = asyncHandler(async (req, res) => {
+  const { latitude, longitude, radiusMeters, incidentType, message, impactG, senderFcmToken } =
+    req.body || {};
+  const { lat, lng } = parseCoords(latitude, longitude);
+
+  if (incidentType !== undefined && !ALLOWED_INCIDENT_TYPES.includes(incidentType)) {
+    throw new HttpError(400, 'incidentType must be fall, sos, or emergency');
+  }
+
+  const result = await broadcastToNearbyBystanders({
+    lat,
+    lng,
+    radiusMeters,
+    incidentType,
+    message,
+    impactG,
+    senderUserId: req.userId || null,
+    senderFcmToken,
+  });
+
+  res.json({
+    success: true,
+    ...result,
   });
 });
 

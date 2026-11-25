@@ -2,7 +2,9 @@ import FallEvent from '../models/FallEvent.js';
 import Alert from '../models/Alert.js';
 import Device from '../models/Device.js';
 import User from '../models/User.js';
+import NearbyPresence from '../models/NearbyPresence.js';
 import { getAlertRecipients, deliverAlertToRecipients } from '../services/recipients.js';
+import { broadcastToNearbyBystanders } from './nearbyController.js';
 import { asyncHandler, HttpError } from '../utils/http.js';
 
 const ALLOWED_SEVERITIES = ['Low', 'Medium', 'High', 'Critical'];
@@ -199,10 +201,58 @@ export const reportFall = asyncHandler(async (req, res) => {
   }
   await alert.save();
 
+  // Automatic 3km proximity broadcast to nearby bystanders (even if app is closed in background)
+  let coords = null;
+  if (typeof location === 'string') {
+    const match = location.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+    if (match) {
+      const lat = Number(match[1]);
+      const lng = Number(match[2]);
+      if (Number.isFinite(lat) && lat >= -90 && lat <= 90 && Number.isFinite(lng) && lng >= -180 && lng <= 180) {
+        coords = { lat, lng };
+      }
+    }
+  }
+
+  if (!coords && req.userId) {
+    try {
+      const presence = await NearbyPresence.findOne({ userId: req.userId, isActive: true })
+        .sort({ lastSyncedAt: -1 });
+      if (presence?.location?.coordinates?.length === 2) {
+        coords = {
+          lat: presence.location.coordinates[1],
+          lng: presence.location.coordinates[0],
+        };
+      }
+    } catch {
+      // Ignore presence lookup error
+    }
+  }
+
+  let nearbyBroadcast = null;
+  if (coords) {
+    try {
+      nearbyBroadcast = await broadcastToNearbyBystanders({
+        lat: coords.lat,
+        lng: coords.lng,
+        radiusMeters: 3000,
+        incidentType: 'fall',
+        message: `High impact fall (${fall.severity}${fall.impactForce ? `, ${fall.impactForce}G` : ''}) detected nearby on ${fall.deviceName}.`,
+        impactG: fall.impactForce,
+        senderUserId: req.userId || null,
+        senderFcmToken: sourceDevice?.fcmToken || null,
+      });
+      console.log(`[FALL REPORT] Auto-broadcasted to ${nearbyBroadcast.devicesNotified} nearby devices within 3km.`);
+    } catch (nearbyErr) {
+      console.error('[FALL REPORT] Nearby broadcast error:', nearbyErr.message);
+    }
+  }
+
   res.status(201).json({
     success: true,
     data: safeFall(fall),
     recipientCount: recipients.length,
+    nearbyDevicesNotified: nearbyBroadcast?.devicesNotified || 0,
   });
 });
 

@@ -1,5 +1,6 @@
 import NearbyPresence from '../models/NearbyPresence.js';
 import { sendPush } from '../services/push.js';
+import { emitAdminEvent } from '../services/realtime.js';
 import { asyncHandler, HttpError } from '../utils/http.js';
 
 const EARTH_RADIUS_METERS = 6371000;
@@ -129,12 +130,14 @@ export async function broadcastToNearbyBystanders({
     })
   );
 
-  return {
+  const result = {
     alertId,
     devicesNotified: nearbyNodes.length,
     radiusMeters: radius,
     timestamp: nowIso,
   };
+  emitAdminEvent('nearby:broadcast', { ...result, incidentType: resolvedType, lat, lng });
+  return result;
 }
 
 export const broadcast100mSOS = asyncHandler(async (req, res) => {

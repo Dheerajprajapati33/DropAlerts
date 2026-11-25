@@ -4,6 +4,7 @@ import Alert from '../models/Alert.js';
 import User from '../models/User.js';
 import { ownDevice } from '../services/deviceAccess.js';
 import { getAlertRecipients, deliverAlertToRecipients } from '../services/recipients.js';
+import { emitAdminEvent } from '../services/realtime.js';
 import { HttpError, asyncHandler } from '../utils/http.js';
 
 const ALLOWED_SEVERITIES = ['Low', 'Medium', 'High', 'Critical'];
@@ -105,6 +106,13 @@ export const createAlert = asyncHandler(async (req, res) => {
   }
   await alert.save();
 
+  emitAdminEvent('alert:triggered', {
+    id: String(alert._id),
+    title: alert.title,
+    severity: alert.severity,
+    type: alert.type,
+  });
+
   res.status(201).json({
     success: true,
     data: safeAlert(alert, req.userId),
@@ -181,6 +189,13 @@ export const triggerAlert = asyncHandler(async (req, res) => {
     alert.status = 'delivered';
   }
   await alert.save();
+
+  emitAdminEvent('alert:triggered', {
+    id: String(alert._id),
+    title: alert.title,
+    severity: alert.severity,
+    type: alert.type,
+  });
 
   res.status(201).json({
     success: true,

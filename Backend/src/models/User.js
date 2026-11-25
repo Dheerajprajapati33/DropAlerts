@@ -16,6 +16,8 @@ const schema = new mongoose.Schema(
     googleId: { type: String, unique: true, sparse: true },
     avatar: String,
     role: { type: String, enum: ['user', 'admin'], default: 'user' },
+    isActive: { type: Boolean, default: true },
+    lastLoginAt: Date,
     fcmToken: { type: String, select: false },
     resetOtpHash: { type: String, select: false },
     resetOtpExpiresAt: { type: Date, select: false },

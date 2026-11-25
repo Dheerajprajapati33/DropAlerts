@@ -18,6 +18,8 @@ const safe = (u) => ({
   phone: u.phone || undefined,
   avatar: u.avatar || undefined,
   role: u.role || 'user',
+  isActive: u.isActive !== false,
+  lastLoginAt: u.lastLoginAt || undefined,
   emergencyContacts: (u.emergencyContacts || []).map((c) => ({
     id: String(c._id || c.id),
     name: c.name,
@@ -74,6 +76,12 @@ export const login = asyncHandler(async (req, res) => {
   if (!user?.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) {
     throw new HttpError(401, 'Invalid credentials');
   }
+  if (user.isActive === false) {
+    throw new HttpError(403, 'Account is suspended. Contact an administrator.');
+  }
+
+  user.lastLoginAt = new Date();
+  await user.save();
 
   res.json({
     success: true,

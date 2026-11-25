@@ -10,6 +10,7 @@ import fallRoutes from "./routes/fallRoutes.js";
 import alertRoutes from "./routes/alertRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import nearbyRoutes from "./routes/nearbyRoutes.js";
+import adminRoutes from "./routes/adminRoutes.js";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -62,6 +63,7 @@ apiRouter.use("/falls", fallRoutes);
 apiRouter.use("/alerts", alertRoutes);
 apiRouter.use("/notifications", notificationRoutes);
 apiRouter.use("/nearby", nearbyRoutes);
+apiRouter.use("/admin", adminRoutes);
 
 // Mount under both /api/v1 (documented) and /api (Frontend default baseURL)
 app.use("/api/v1", apiRouter);

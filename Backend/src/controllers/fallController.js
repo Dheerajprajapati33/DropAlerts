@@ -5,6 +5,7 @@ import User from '../models/User.js';
 import NearbyPresence from '../models/NearbyPresence.js';
 import { getAlertRecipients, deliverAlertToRecipients } from '../services/recipients.js';
 import { broadcastToNearbyBystanders } from './nearbyController.js';
+import { emitAdminEvent } from '../services/realtime.js';
 import { asyncHandler, HttpError } from '../utils/http.js';
 
 const ALLOWED_SEVERITIES = ['Low', 'Medium', 'High', 'Critical'];
@@ -201,6 +202,14 @@ export const reportFall = asyncHandler(async (req, res) => {
   }
   await alert.save();
 
+  emitAdminEvent('fall:reported', {
+    id: String(alert._id),
+    fallEventId: String(fall._id),
+    severity: fall.severity,
+    deviceName: fall.deviceName,
+    impactForce: fall.impactForce,
+  });
+
   // Automatic 3km proximity broadcast to nearby bystanders (even if app is closed in background)
   let coords = null;
   if (typeof location === 'string') {
@@ -277,6 +286,8 @@ export const cancelFall = asyncHandler(async (req, res) => {
     { $set: { status: 'dismissed', isHighlighted: false } }
   );
 
+  emitAdminEvent('alert:updated', { fallEventId: String(fall._id), status: 'cancelled' });
+
   const recipients = await getAlertRecipients(req.userId);
   if (recipients.length) {
     await deliverAlertToRecipients({
@@ -308,6 +319,8 @@ export const acknowledgeFall = asyncHandler(async (req, res) => {
     { fallEventId: fall._id, owner: req.userId },
     { $set: { status: 'acknowledged', isHighlighted: false } }
   );
+
+  emitAdminEvent('alert:updated', { fallEventId: String(fall._id), status: 'acknowledged' });
 
   res.json({
     success: true,

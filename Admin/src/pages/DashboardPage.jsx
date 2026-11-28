@@ -32,7 +32,7 @@ export default function DashboardPage() {
   });
 
   if (isLoading) {
-    return <div className="text-sm text-slate-500">Loading DropAlert command center...</div>;
+    return <div className="text-sm text-slate-500">Loading Taavee command center...</div>;
   }
 
   const kpis = overview?.kpis || {};

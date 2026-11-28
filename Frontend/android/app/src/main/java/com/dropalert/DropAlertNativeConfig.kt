@@ -85,7 +85,7 @@ object DropAlertNativeConfig {
     prefs(context).getString(KEY_SENSITIVITY, "Medium") ?: "Medium"
 
   fun isMonitoring(context: Context): Boolean =
-    prefs(context).getBoolean(KEY_IS_MONITORING, true)
+    prefs(context).getBoolean(KEY_IS_MONITORING, false)
 
   fun getLastLocation(context: Context): Pair<Double, Double>? {
     val sp = prefs(context)

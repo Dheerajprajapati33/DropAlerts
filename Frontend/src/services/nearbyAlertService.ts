@@ -33,15 +33,6 @@ export const nearbyAlertService = {
           PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
         ];
 
-        if (
-          Platform.Version >= 33 &&
-          (PermissionsAndroid.PERMISSIONS as any).POST_NOTIFICATIONS
-        ) {
-          permissionsToRequest.push(
-            (PermissionsAndroid.PERMISSIONS as any).POST_NOTIFICATIONS
-          );
-        }
-
         const granted = await PermissionsAndroid.requestMultiple(permissionsToRequest);
 
         const fineGranted =

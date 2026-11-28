@@ -12,7 +12,7 @@ function readArg(flag, fallback = null) {
 
 const email = (readArg('--email') || process.env.ADMIN_EMAIL || '').toLowerCase().trim();
 const password = readArg('--password') || process.env.ADMIN_PASSWORD || '';
-const name = (readArg('--name') || process.env.ADMIN_NAME || 'DropAlert Admin').trim();
+const name = (readArg('--name') || process.env.ADMIN_NAME || 'Taavee Admin').trim();
 
 if (!process.env.MONGODB_URI) {
   console.error('MONGODB_URI is required in Backend/.env');

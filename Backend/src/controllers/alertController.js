@@ -6,6 +6,7 @@ import { ownDevice } from '../services/deviceAccess.js';
 import { getAlertRecipients, deliverAlertToRecipients } from '../services/recipients.js';
 import { emitAdminEvent } from '../services/realtime.js';
 import { HttpError, asyncHandler } from '../utils/http.js';
+import { parseCoordsFromLocation } from '../utils/geo.js';
 
 const ALLOWED_SEVERITIES = ['Low', 'Medium', 'High', 'Critical'];
 const ALLOWED_TYPES = ['fall', 'received', 'sent', 'system', 'emergency'];
@@ -154,6 +155,9 @@ export const triggerAlert = asyncHandler(async (req, res) => {
   const alertTitle = title.trim();
   const alertMessage = message ? String(message).trim() : 'Emergency assistance requested';
 
+  const resolvedLoc = location ? String(location).trim() : 'Current GPS Location';
+  const coords = parseCoordsFromLocation(resolvedLoc);
+
   const alert = await Alert.create({
     ...(sourceDevice ? { sourceDevice: sourceDevice._id } : {}),
     owner: req.userId,
@@ -166,7 +170,7 @@ export const triggerAlert = asyncHandler(async (req, res) => {
     type: type || 'emergency',
     status: 'sent',
     device: device ? String(device).trim() : sourceDevice?.name || `${user?.name || 'User'}'s Phone`,
-    location: location ? String(location).trim() : 'Current GPS Location',
+    location: resolvedLoc,
     isHighlighted: true,
     contactsNotified,
     recipients: recipients.map((d) => d._id),
@@ -181,6 +185,8 @@ export const triggerAlert = asyncHandler(async (req, res) => {
       type: 'EMERGENCY_SOS',
       alertId: String(alert._id),
       severity: severity || 'Critical',
+      location: resolvedLoc,
+      ...(coords ? { latitude: String(coords.lat), longitude: String(coords.lng) } : {}),
     },
   });
 

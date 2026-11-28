@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   Modal,
   View,
@@ -6,48 +6,67 @@ import {
   StyleSheet,
   TouchableOpacity,
   Linking,
-  Platform,
   Vibration,
 } from 'react-native';
 import { useAppDispatch, useAppSelector } from '../redux/hooks';
 import { dismissIncomingAlert } from '../redux/slices/nearbyAlertSlice';
+import notificationService, { openLocationInMaps } from '../services/notifications';
 
 export const NearbyAlertModal: React.FC = () => {
   const dispatch = useAppDispatch();
   const incomingAlert = useAppSelector((state) => state.nearbyAlert.incomingAlert);
 
+  useEffect(() => {
+    if (!incomingAlert) return;
+
+    notificationService.startAmbulanceSiren(true);
+    try {
+      Vibration.vibrate([0, 500, 200, 500], true);
+    } catch {
+      // ignore
+    }
+
+    return () => {
+      notificationService.stopAmbulanceSiren();
+      try {
+        Vibration.cancel();
+      } catch {
+        // ignore
+      }
+    };
+  }, [incomingAlert?.id]);
+
   if (!incomingAlert) {
     return null;
   }
 
-  // Trigger brief vibration alert when incoming alert is received
-  try {
-    Vibration.vibrate([0, 500, 200, 500]);
-  } catch {
-    // ignore
-  }
+  const stopSirenAndVibration = () => {
+    notificationService.stopAmbulanceSiren();
+    try {
+      Vibration.cancel();
+    } catch {
+      // ignore
+    }
+  };
 
   const handleOpenMaps = () => {
-    const lat = incomingAlert.latitude;
-    const lng = incomingAlert.longitude;
-    const label = encodeURIComponent('Nearby Emergency - Person Fallen');
-    const url = Platform.select({
-      ios: `maps:0,0?q=${label}@${lat},${lng}`,
-      android: `geo:0,0?q=${lat},${lng}(${label})`,
-    }) || `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
-
-    Linking.openURL(url).catch((err) =>
-      console.warn('Could not open map URL:', err)
+    stopSirenAndVibration();
+    openLocationInMaps(
+      incomingAlert.latitude,
+      incomingAlert.longitude,
+      'Nearby Emergency - Person Fallen'
     );
   };
 
   const handleCallEmergency = () => {
+    stopSirenAndVibration();
     Linking.openURL('tel:112').catch((err) =>
       console.warn('Could not open dialer:', err)
     );
   };
 
   const handleDismiss = () => {
+    stopSirenAndVibration();
     dispatch(dismissIncomingAlert());
   };
 

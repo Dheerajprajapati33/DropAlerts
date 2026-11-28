@@ -55,7 +55,7 @@ export const PairDeviceScreen: React.FC<PairDeviceScreenProps> = ({
           PermissionsAndroid.PERMISSIONS.CAMERA,
           {
             title: 'Camera Permission',
-            message: 'DropAlert needs camera access to scan device pairing QR codes.',
+            message: 'Taavee needs camera access to scan device pairing QR codes.',
             buttonNeutral: 'Ask Me Later',
             buttonNegative: 'Cancel',
             buttonPositive: 'OK',

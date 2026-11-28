@@ -122,7 +122,7 @@ export const authService = {
     } finally {
       setAuthToken(null);
       await motionSensorService.clearStoredSession();
-      motionSensorService.syncNativeConfig({ authToken: '' });
+      motionSensorService.syncNativeConfig({ authToken: '', isMonitoring: false });
     }
   },
 

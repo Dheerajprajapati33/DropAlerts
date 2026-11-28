@@ -7,6 +7,7 @@ import { getAlertRecipients, deliverAlertToRecipients } from '../services/recipi
 import { broadcastToNearbyBystanders } from './nearbyController.js';
 import { emitAdminEvent } from '../services/realtime.js';
 import { asyncHandler, HttpError } from '../utils/http.js';
+import { parseCoordsFromLocation } from '../utils/geo.js';
 
 const ALLOWED_SEVERITIES = ['Low', 'Medium', 'High', 'Critical'];
 const DEDUP_WINDOW_MS = 15 * 1000;
@@ -151,10 +152,33 @@ export const reportFall = asyncHandler(async (req, res) => {
     ]),
   ];
 
+  // Resolve GPS coordinates early so paired devices & 3km mesh both receive location
+  let coords = parseCoordsFromLocation(location);
+  if (!coords && req.userId) {
+    try {
+      const presence = await NearbyPresence.findOne({ userId: req.userId, isActive: true })
+        .sort({ lastSyncedAt: -1 });
+      if (presence?.location?.coordinates?.length === 2) {
+        coords = {
+          lat: presence.location.coordinates[1],
+          lng: presence.location.coordinates[0],
+        };
+      }
+    } catch {
+      // Ignore presence lookup error
+    }
+  }
+
+  const resolvedLocation = fall.location || (coords ? `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}` : undefined);
+  if (!fall.location && resolvedLocation) {
+    fall.location = resolvedLocation;
+    await fall.save();
+  }
+
   const title = 'Fall Detected';
   const body = `${fall.severity} impact fall detected on ${fall.deviceName}.${
     fall.impactForce ? ` (${fall.impactForce}G)` : ''
-  }`;
+  }${resolvedLocation ? ` Location: ${resolvedLocation}` : ''}`;
 
   const alert = await Alert.create({
     ...(sourceDevice ? { sourceDevice: sourceDevice._id } : {}),
@@ -170,8 +194,8 @@ export const reportFall = asyncHandler(async (req, res) => {
     status: 'sent',
     timestamp: now,
     device: fall.deviceName,
-    location: fall.location
-      ? `${fall.location}${fall.impactForce ? ` (Impact force: ${fall.impactForce}G)` : ''}`
+    location: resolvedLocation
+      ? `${resolvedLocation}${fall.impactForce ? ` (Impact force: ${fall.impactForce}G)` : ''}`
       : undefined,
     isHighlighted: true,
     contactsNotified,
@@ -190,6 +214,9 @@ export const reportFall = asyncHandler(async (req, res) => {
       alertId: String(alert._id),
       fallEventId: String(fall._id),
       severity: fall.severity,
+      deviceName: fall.deviceName,
+      ...(resolvedLocation ? { location: resolvedLocation } : {}),
+      ...(coords ? { latitude: String(coords.lat), longitude: String(coords.lng) } : {}),
       ...(fall.impactForce !== undefined ? { impactForce: String(fall.impactForce) } : {}),
     },
   });
@@ -211,33 +238,6 @@ export const reportFall = asyncHandler(async (req, res) => {
   });
 
   // Automatic 3km proximity broadcast to nearby bystanders (even if app is closed in background)
-  let coords = null;
-  if (typeof location === 'string') {
-    const match = location.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
-    if (match) {
-      const lat = Number(match[1]);
-      const lng = Number(match[2]);
-      if (Number.isFinite(lat) && lat >= -90 && lat <= 90 && Number.isFinite(lng) && lng >= -180 && lng <= 180) {
-        coords = { lat, lng };
-      }
-    }
-  }
-
-  if (!coords && req.userId) {
-    try {
-      const presence = await NearbyPresence.findOne({ userId: req.userId, isActive: true })
-        .sort({ lastSyncedAt: -1 });
-      if (presence?.location?.coordinates?.length === 2) {
-        coords = {
-          lat: presence.location.coordinates[1],
-          lng: presence.location.coordinates[0],
-        };
-      }
-    } catch {
-      // Ignore presence lookup error
-    }
-  }
-
   let nearbyBroadcast = null;
   if (coords) {
     try {

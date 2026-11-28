@@ -4,8 +4,9 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 export interface AlertCardProps {
   title: string;
   timestamp: string;
-  severity: 'High' | 'Medium' | 'Low';
+  severity: 'Critical' | 'High' | 'Medium' | 'Low';
   type?: 'fall' | 'sent' | 'received';
+  location?: string;
   isHighlighted?: boolean;
   onPress?: () => void;
 }
@@ -14,10 +15,12 @@ export const AlertCard: React.FC<AlertCardProps> = ({
   title,
   timestamp,
   severity,
+  location,
   isHighlighted = false,
   onPress,
 }) => {
-  const isHigh = severity === 'High';
+  const isHigh = severity === 'High' || severity === 'Critical';
+  const isLow = severity === 'Low';
 
   return (
     <TouchableOpacity
@@ -87,6 +90,11 @@ export const AlertCard: React.FC<AlertCardProps> = ({
           >
             {timestamp}
           </Text>
+          {location ? (
+            <Text style={styles.locationText} numberOfLines={1}>
+              📍 {location}
+            </Text>
+          ) : null}
         </View>
       </View>
 
@@ -95,13 +103,13 @@ export const AlertCard: React.FC<AlertCardProps> = ({
         <View
           style={[
             styles.severityBadge,
-            isHigh ? styles.badgeHigh : styles.badgeMedium,
+            isHigh ? styles.badgeHigh : isLow ? styles.badgeLow : styles.badgeMedium,
           ]}
         >
           <Text
             style={[
               styles.severityText,
-              isHigh ? styles.textHigh : styles.textMedium,
+              isHigh ? styles.textHigh : isLow ? styles.textLow : styles.textMedium,
             ]}
           >
             {severity}
@@ -229,6 +237,12 @@ const styles = StyleSheet.create({
   timestampHighlighted: {
     color: '#9F1239',
   },
+  locationText: {
+    fontSize: 11.5,
+    color: '#2563EB',
+    fontWeight: '600',
+    marginTop: 2,
+  },
   rightRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -245,6 +259,9 @@ const styles = StyleSheet.create({
   badgeMedium: {
     backgroundColor: '#FEF3C7',
   },
+  badgeLow: {
+    backgroundColor: '#DBEAFE',
+  },
   severityText: {
     fontSize: 12.5,
     fontWeight: '700',
@@ -254,6 +271,9 @@ const styles = StyleSheet.create({
   },
   textMedium: {
     color: '#D97706',
+  },
+  textLow: {
+    color: '#2563EB',
   },
   chevron: {
     fontSize: 22,

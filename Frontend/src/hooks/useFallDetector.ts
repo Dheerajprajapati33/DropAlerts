@@ -16,17 +16,17 @@ export function useFallDetector(isAuthenticated: boolean): void {
 
   useEffect(() => {
     fallMonitorRuntime.updateSensitivity(sensitivity);
-    motionSensorService.syncNativeConfig({ sensitivity });
-  }, [sensitivity]);
+    if (isAuthenticated) {
+      motionSensorService.syncNativeConfig({ sensitivity });
+    }
+  }, [sensitivity, isAuthenticated]);
 
   useEffect(() => {
     if (!isAuthenticated || !isMonitoring) {
-      motionSensorService.syncNativeConfig({ isMonitoring: false });
       fallMonitorRuntime.stop(dispatch, true);
       return;
     }
 
-    motionSensorService.syncNativeConfig({ isMonitoring: true });
     fallMonitorRuntime.start(sensitivity, dispatch);
 
     return () => {

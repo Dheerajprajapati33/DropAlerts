@@ -50,6 +50,12 @@ class FallMonitorService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val action = intent?.action
 
+    // Satisfy startForegroundService() contract immediately before any branch or early return
+    if (!ensureForegroundStarted()) {
+      stopSelf(startId)
+      return START_NOT_STICKY
+    }
+
     if (action == ACTION_STOP) {
       DropAlertNativeConfig.saveConfig(
         context = this,
@@ -62,7 +68,7 @@ class FallMonitorService : Service() {
         latitude = null,
         longitude = null
       )
-      stopSelf()
+      stopSelf(startId)
       return START_NOT_STICKY
     }
 
@@ -101,11 +107,19 @@ class FallMonitorService : Service() {
     }
 
     val intervalMs = intent?.getIntExtra(EXTRA_INTERVAL_MS, 20) ?: 20
+    acquireWakeLock()
+    MotionSensorHub.start(this, intervalMs)
+
+    return START_STICKY
+  }
+
+  private fun ensureForegroundStarted(): Boolean {
+    createNotificationChannel()
     val notification = try {
       buildNotification()
     } catch (_: Exception) {
       NotificationCompat.Builder(this, CHANNEL_ID)
-        .setContentTitle("DropAlert Protection Active")
+        .setContentTitle("Taavee Protection Active")
         .setContentText("Continuous 24/7 fall detection running in background")
         .setSmallIcon(R.mipmap.ic_launcher)
         .setOngoing(true)
@@ -113,7 +127,7 @@ class FallMonitorService : Service() {
         .build()
     }
 
-    try {
+    return try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         startForeground(
           NOTIFICATION_ID,
@@ -129,14 +143,11 @@ class FallMonitorService : Service() {
       } else {
         startForeground(NOTIFICATION_ID, notification)
       }
+      true
     } catch (e: Exception) {
-      android.util.Log.w("FallMonitorService", "startForeground error (handled): ${e.message}")
+      android.util.Log.e("FallMonitorService", "startForeground failed, stopping service: ${e.message}")
+      false
     }
-
-    acquireWakeLock()
-    MotionSensorHub.start(this, intervalMs)
-
-    return START_STICKY
   }
 
   override fun onTaskRemoved(rootIntent: Intent?) {
@@ -205,7 +216,7 @@ class FallMonitorService : Service() {
     )
 
     return NotificationCompat.Builder(this, CHANNEL_ID)
-      .setContentTitle("DropAlert Protection Active")
+      .setContentTitle("Taavee Protection Active")
       .setContentText("Continuous 24/7 fall detection running in background")
       .setSmallIcon(R.mipmap.ic_launcher)
       .setOngoing(true)

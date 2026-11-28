@@ -44,7 +44,7 @@ export default function UsersPage() {
       <div>
         <h2 className="text-xl font-bold text-slate-900">Users & Emergency Contacts</h2>
         <p className="text-xs text-slate-500">
-          Manage DropAlert accounts, emergency contacts, admin roles, and account status
+          Manage Taavee accounts, emergency contacts, admin roles, and account status
         </p>
       </div>
 

@@ -11,6 +11,9 @@ import { messaging } from '../config/firebase.js';
 import { deliverAlertToRecipients } from '../services/recipients.js';
 import { emitAdminEvent } from '../services/realtime.js';
 import { asyncHandler, HttpError } from '../utils/http.js';
+import { parseCoordsFromLocation } from '../utils/geo.js';
+
+export { parseCoordsFromLocation };
 
 const ACTIVE_ALERT_STATUSES = ['detected', 'pending', 'sent', 'delivered'];
 const ALLOWED_INCIDENT_UPDATE_STATUSES = ['acknowledged', 'resolved', 'dismissed', 'cancelled'];
@@ -25,18 +28,6 @@ function parsePagination(query, defaultLimit = 20, maxLimit = 100) {
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-export function parseCoordsFromLocation(location) {
-  if (typeof location !== 'string') return null;
-  const match = location.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
-  if (!match) return null;
-  const lat = Number(match[1]);
-  const lng = Number(match[2]);
-  if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
-    return null;
-  }
-  return { lat, lng };
 }
 
 async function recordAudit(req, action, targetType, targetId = null, details = {}) {
@@ -341,7 +332,7 @@ export const resendIncidentPush = asyncHandler(async (req, res) => {
   const delivery = await deliverAlertToRecipients({
     recipients,
     alertId: alert._id,
-    title: alert.title || 'DropAlert Emergency',
+    title: alert.title || 'Taavee Emergency',
     body: alert.message || 'Admin re-dispatched emergency alert',
     data: {
       type: alert.type === 'emergency' ? 'EMERGENCY_SOS' : 'FALL_ALERT',
@@ -675,7 +666,7 @@ export const broadcastSystemAlert = asyncHandler(async (req, res) => {
     severity,
     type: 'system',
     status: 'sent',
-    device: 'DropAlert Admin Console',
+    device: 'Taavee Admin Console',
     isHighlighted: false,
     recipients: targetDevices.map((d) => d._id),
     contactsNotified: targetDevices.map((d) => d.name),

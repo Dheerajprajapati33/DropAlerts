@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
@@ -12,10 +15,13 @@ import notificationRoutes from "./routes/notificationRoutes.js";
 import nearbyRoutes from "./routes/nearbyRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const adminDistPath = path.resolve(__dirname, "../../Admin/dist");
+
 const app = express();
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
-app.use(helmet());
+app.use(helmet({ contentSecurityPolicy: false }));
 app.use(
   cors({
     origin:
@@ -68,6 +74,13 @@ apiRouter.use("/admin", adminRoutes);
 // Mount under both /api/v1 (documented) and /api (Frontend default baseURL)
 app.use("/api/v1", apiRouter);
 app.use("/api", apiRouter);
+
+if (fs.existsSync(adminDistPath)) {
+  app.use(express.static(adminDistPath));
+  app.get(/^\/(?!api(?:\/|$)|socket\.io(?:\/|$)).*/, (req, res) => {
+    res.sendFile(path.join(adminDistPath, "index.html"));
+  });
+}
 
 app.use((req, res) => res.status(404).json({ error: "Route not found" }));
 app.use((err, req, res, next) => {

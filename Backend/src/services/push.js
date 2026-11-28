@@ -26,16 +26,17 @@ export async function sendPush(token, title, body, data = {}) {
     return { status: 'skipped', reason: 'invalid_token_format' };
   }
   try {
+    const payloadData = Object.fromEntries(
+      Object.entries({ title, body, ...data })
+        .filter(([, v]) => v !== undefined && v !== null)
+        .map(([k, v]) => [k, String(v)])
+    );
     await messaging.send({
       token,
-      notification: { title, body },
-      data: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])),
+      data: payloadData,
       android: {
         priority: 'high',
-        notification: {
-          channelId: 'dropalert_emergency_alert_channel',
-          sound: 'default',
-        },
+        ttl: 60 * 1000,
       },
     });
     console.log(`[PUSH] Emergency alert sent to recipient (token: ${token.slice(0, 10)}...)`);

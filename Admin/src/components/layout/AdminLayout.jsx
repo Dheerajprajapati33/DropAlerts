@@ -52,11 +52,11 @@ export default function AdminLayout() {
           <div className="flex items-center gap-2.5">
             <img
               src={logoImg}
-              alt="DropAlert Logo"
+              alt="Taavee Logo"
               className="w-9 h-9 rounded-lg object-cover shadow"
             />
             <div>
-              <p className="font-semibold text-white leading-tight">DropAlert</p>
+              <p className="font-semibold text-white leading-tight">Taavee</p>
               <p className="text-[11px] text-slate-400">Admin Console</p>
             </div>
           </div>

@@ -6,7 +6,7 @@ export const API_BASE_URL =
 export const SOCKET_URL =
   import.meta.env.VITE_SOCKET_URL || 'http://localhost:7000';
 
-const TOKEN_KEY = 'dropalert_admin_token';
+const TOKEN_KEY = 'taavee_admin_token';
 
 export function getStoredToken() {
   return localStorage.getItem(TOKEN_KEY);

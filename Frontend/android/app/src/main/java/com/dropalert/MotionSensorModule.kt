@@ -71,10 +71,27 @@ class MotionSensorModule(private val reactContext: ReactApplicationContext) :
   }
 
   override fun onCatalystInstanceDestroy() {
+    AmbulanceSirenController.stopSirenOnly()
     try {
       reactContext.unregisterReceiver(fallReceiver)
     } catch (_: Exception) {}
     super.onCatalystInstanceDestroy()
+  }
+
+  @ReactMethod
+  fun playAmbulanceSiren(loop: Boolean, promise: Promise) {
+    promise.resolve(AmbulanceSirenController.startSiren(reactContext, loop))
+  }
+
+  @ReactMethod
+  fun stopAmbulanceSiren(promise: Promise) {
+    AmbulanceSirenController.stopAll(reactContext)
+    promise.resolve(true)
+  }
+
+  @ReactMethod
+  fun getStoredSensitivity(promise: Promise) {
+    promise.resolve(DropAlertNativeConfig.getSensitivity(reactContext))
   }
 
   override fun getName(): String = "MotionSensorModule"
@@ -167,6 +184,20 @@ class MotionSensorModule(private val reactContext: ReactApplicationContext) :
     }
   }
 
+  private fun startServiceCompat(serviceIntent: Intent): Boolean {
+    return try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        reactContext.startForegroundService(serviceIntent)
+      } else {
+        reactContext.startService(serviceIntent)
+      }
+      true
+    } catch (e: Exception) {
+      android.util.Log.w("MotionSensorModule", "Unable to start FallMonitorService: ${e.message}")
+      false
+    }
+  }
+
   @ReactMethod
   fun syncConfig(config: ReadableMap, promise: Promise) {
     try {
@@ -191,8 +222,27 @@ class MotionSensorModule(private val reactContext: ReactApplicationContext) :
         longitude = longitude
       )
 
+      sensitivity?.let { MotionSensorHub.updateSensitivity(it) }
+
+      val shouldRunService = isMonitoring ?: DropAlertNativeConfig.isMonitoring(reactContext)
+      if (isMonitoring == false) {
+        try {
+          reactContext.stopService(Intent(reactContext, FallMonitorService::class.java))
+        } catch (_: Exception) {
+          // Ignore if service is not running
+        }
+        promise.resolve(true)
+        return
+      }
+
+      if (!shouldRunService) {
+        // Persist config without starting a foreground service when monitoring is inactive
+        promise.resolve(true)
+        return
+      }
+
       val serviceIntent = Intent(reactContext, FallMonitorService::class.java).apply {
-        action = if (isMonitoring == false) FallMonitorService.ACTION_STOP else FallMonitorService.ACTION_UPDATE_CONFIG
+        action = FallMonitorService.ACTION_UPDATE_CONFIG
         token?.let { putExtra(FallMonitorService.EXTRA_TOKEN, it) }
         sensitivity?.let { putExtra(FallMonitorService.EXTRA_SENSITIVITY, it) }
         deviceId?.let { putExtra(FallMonitorService.EXTRA_DEVICE_ID, it) }
@@ -202,17 +252,7 @@ class MotionSensorModule(private val reactContext: ReactApplicationContext) :
         longitude?.let { putExtra(FallMonitorService.EXTRA_LONGITUDE, it) }
       }
 
-      if (isMonitoring == false) {
-        reactContext.stopService(serviceIntent)
-      } else {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-          reactContext.startForegroundService(serviceIntent)
-        } else {
-          reactContext.startService(serviceIntent)
-        }
-      }
-
-      promise.resolve(true)
+      promise.resolve(startServiceCompat(serviceIntent))
     } catch (err: Exception) {
       promise.reject("SYNC_CONFIG_ERROR", err.message, err)
     }
@@ -222,10 +262,12 @@ class MotionSensorModule(private val reactContext: ReactApplicationContext) :
   fun cancelPendingFall(reason: String, promise: Promise) {
     try {
       NativeFallAlertManager.cancelFall(reactContext, reason)
-      val cancelIntent = Intent(reactContext, FallMonitorService::class.java).apply {
-        action = FallMonitorService.ACTION_CANCEL_FALL
+      if (DropAlertNativeConfig.isMonitoring(reactContext)) {
+        val cancelIntent = Intent(reactContext, FallMonitorService::class.java).apply {
+          action = FallMonitorService.ACTION_CANCEL_FALL
+        }
+        startServiceCompat(cancelIntent)
       }
-      reactContext.startService(cancelIntent)
       promise.resolve(true)
     } catch (err: Exception) {
       promise.reject("CANCEL_FALL_ERROR", err.message, err)
@@ -235,10 +277,7 @@ class MotionSensorModule(private val reactContext: ReactApplicationContext) :
   @ReactMethod
   fun simulateNativeFall(promise: Promise) {
     try {
-      val simIntent = Intent(reactContext, FallMonitorService::class.java).apply {
-        action = FallMonitorService.ACTION_SIMULATE_FALL
-      }
-      reactContext.startService(simIntent)
+      MotionSensorHub.simulateNativeFall(reactContext)
       promise.resolve(true)
     } catch (err: Exception) {
       promise.reject("SIMULATE_FALL_ERROR", err.message, err)
@@ -298,12 +337,7 @@ class MotionSensorModule(private val reactContext: ReactApplicationContext) :
         action = FallMonitorService.ACTION_START
         putExtra(FallMonitorService.EXTRA_INTERVAL_MS, intervalMs)
       }
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        reactContext.startForegroundService(serviceIntent)
-      } else {
-        reactContext.startService(serviceIntent)
-      }
-      promise.resolve(true)
+      promise.resolve(startServiceCompat(serviceIntent))
     } catch (err: Exception) {
       promise.reject("SENSOR_START_ERROR", err.message, err)
     }

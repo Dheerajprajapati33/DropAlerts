@@ -5,7 +5,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.media.RingtoneManager
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import android.os.CountDownTimer
 import android.os.VibrationEffect
@@ -18,7 +19,7 @@ import androidx.core.app.NotificationCompat
  * and automatic emergency dispatch when a fall is detected natively.
  */
 object NativeFallAlertManager {
-  const val EMERGENCY_CHANNEL_ID = "dropalert_emergency_alert_channel"
+  const val EMERGENCY_CHANNEL_ID = "dropalert_ambulance_alert_v2"
   const val EMERGENCY_NOTIFICATION_ID = 9110
 
   const val ACTION_CANCEL_FALL = "com.dropalert.ACTION_CANCEL_FALL"
@@ -177,6 +178,7 @@ object NativeFallAlertManager {
       .setCategory(NotificationCompat.CATEGORY_ALARM)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       .setOngoing(true)
+      .setOnlyAlertOnce(true)
       .setContentIntent(contentPendingIntent)
       .addAction(0, "I'M OK (CANCEL)", cancelPendingIntent)
       .addAction(0, "SEND NOW", sendNowPendingIntent)
@@ -190,19 +192,22 @@ object NativeFallAlertManager {
       val existing = manager.getNotificationChannel(EMERGENCY_CHANNEL_ID)
       if (existing != null) return
 
-      val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+      val sirenUri = Uri.parse("android.resource://${context.packageName}/${R.raw.ambulance_siren}")
+      val audioAttributes = AudioAttributes.Builder()
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .setUsage(AudioAttributes.USAGE_ALARM)
+        .build()
 
       val channel = NotificationChannel(
         EMERGENCY_CHANNEL_ID,
-        "DropAlert Emergency Alerts",
+        "Taavee Ambulance Emergency Alerts",
         NotificationManager.IMPORTANCE_HIGH
       ).apply {
-        description = "Urgent alerts when a high-impact fall is detected"
+        description = "Urgent ambulance siren alerts when a high-impact fall is detected"
         enableLights(true)
         enableVibration(true)
         vibrationPattern = longArrayOf(0, 600, 400, 600, 400)
-        setSound(alarmSound, null)
+        setSound(sirenUri, audioAttributes)
         lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
       }
       manager.createNotificationChannel(channel)

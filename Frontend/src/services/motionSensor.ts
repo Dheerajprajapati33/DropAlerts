@@ -34,6 +34,22 @@ export const motionSensorService = {
     return Platform.OS === 'android' && getNativeModule() !== null;
   },
 
+  async getStoredSensitivity(): Promise<'Low' | 'Medium' | 'High'> {
+    const mod = getNativeModule();
+    if (!mod || typeof mod.getStoredSensitivity !== 'function') {
+      return 'Medium';
+    }
+    try {
+      const val = await mod.getStoredSensitivity();
+      if (val === 'Low' || val === 'Medium' || val === 'High') {
+        return val;
+      }
+      return 'Medium';
+    } catch {
+      return 'Medium';
+    }
+  },
+
   async isAvailable(): Promise<SensorAvailability> {
     const mod = getNativeModule();
     if (!mod || typeof mod.isAvailable !== 'function') {

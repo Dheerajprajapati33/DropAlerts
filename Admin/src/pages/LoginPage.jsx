@@ -34,11 +34,11 @@ export default function LoginPage() {
         <div className="flex items-center gap-3">
           <img
             src={logoImg}
-            alt="DropAlert Logo"
+            alt="Taavee Logo"
             className="w-11 h-11 rounded-xl object-cover shadow"
           />
           <div>
-            <h1 className="text-xl font-bold text-slate-900">DropAlert Admin</h1>
+            <h1 className="text-xl font-bold text-slate-900">Taavee Admin</h1>
             <p className="text-xs text-slate-500">
               Restricted to authorized safety operators
             </p>

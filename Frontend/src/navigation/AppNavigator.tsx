@@ -26,7 +26,7 @@ import {
   resetDevices,
 } from '../redux/slices/deviceSlice';
 import { fetchAlerts, fetchEmergencyContacts, resetAlerts } from '../redux/slices/alertSlice';
-import { fetchFallHistory, resetFalls } from '../redux/slices/fallSlice';
+import { fetchFallHistory, resetFalls, setSensitivity } from '../redux/slices/fallSlice';
 import { setAuthToken, setUnauthorizedHandler } from '../services/api';
 import authService from '../services/auth';
 import notificationService from '../services/notifications';
@@ -40,7 +40,11 @@ export const AppNavigator: React.FC = () => {
   const dispatch = useAppDispatch();
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const user = useAppSelector((state) => state.auth.user);
+  const authToken = useAppSelector((state) => state.auth.token);
   const fcmToken = useAppSelector((state) => state.notification.fcmToken);
+  const hasLocationPermission = useAppSelector(
+    (state) => state.nearbyAlert.hasLocationPermission
+  );
   const [isRestoringSession, setIsRestoringSession] = useState(true);
 
   useFallDetector(isAuthenticated);
@@ -57,6 +61,10 @@ export const AppNavigator: React.FC = () => {
     const restoreSession = async () => {
       try {
         await initClientDeviceId();
+        const savedSensitivity = await motionSensorService.getStoredSensitivity();
+        if (active) {
+          dispatch(setSensitivity(savedSensitivity));
+        }
         const stored = await authService.getStoredSession();
         if (stored?.token && active) {
           setAuthToken(stored.token);
@@ -94,37 +102,36 @@ export const AppNavigator: React.FC = () => {
   }, [dispatch]);
 
   useEffect(() => {
+    if (isRestoringSession) return;
     let active = true;
 
     const bootstrapMessagingAndProximity = async () => {
-      await initClientDeviceId();
-      await notificationService.requestNotificationPermission();
-      const token = await notificationService.getFcmToken();
-      if (!active) return;
+      try {
+        await initClientDeviceId();
+        await notificationService.requestNotificationPermission();
+        const token = await notificationService.getFcmToken();
+        if (!active) return;
 
-      if (token) {
-        dispatch(setFcmToken(token));
-        dispatch(registerFcmToken(token));
+        if (token) {
+          dispatch(setFcmToken(token));
+          dispatch(registerFcmToken(token));
+        }
+        await dispatch(initializeProximityNetwork(token));
+      } catch (err) {
+        console.warn('Bootstrap messaging/proximity warning:', err);
       }
-      dispatch(initializeProximityNetwork(token));
     };
 
     bootstrapMessagingAndProximity();
 
-    const stopLocationWatch = nearbyAlertService.watchLocation((coords) => {
-      if (active) {
-        dispatch(setCurrentCoords(coords));
-      }
-    });
+    const handleIncomingPush = (remoteMessage: any, addToInbox: boolean) => {
+      const data = remoteMessage?.data || {};
+      const title =
+        remoteMessage?.notification?.title || data.title || 'FallAlert Notification';
+      const body =
+        remoteMessage?.notification?.body || data.message || 'Emergency update received.';
 
-    const unsubscribeMessage = notificationService.subscribeToForegroundMessages(
-      (remoteMessage) => {
-        const data = remoteMessage?.data || {};
-        const title =
-          remoteMessage?.notification?.title || data.title || 'FallAlert Notification';
-        const body =
-          remoteMessage?.notification?.body || data.message || 'Emergency update received.';
-
+      if (addToInbox) {
         dispatch(
           addNotificationItem({
             title,
@@ -132,32 +139,50 @@ export const AppNavigator: React.FC = () => {
             timestamp: 'Just now',
           })
         );
-
-        if (data.type === 'NEARBY_SOS') {
-          const nearbyPayload: NearbyAlert = {
-            id: String(data.id || `nearby_${Date.now()}`),
-            incidentType: (data.incidentType as NearbyAlert['incidentType']) || 'fall',
-            title,
-            message: body,
-            latitude: Number(data.latitude) || 28.6139,
-            longitude: Number(data.longitude) || 77.209,
-            distanceMeters: Number(data.distanceMeters) || 50,
-            approxLocation: data.approxLocation || 'Within ~3km (Near your vicinity)',
-            timestamp: data.timestamp || 'Just now',
-            isPaired: false,
-            ...(data.impactG ? { impactG: Number(data.impactG) } : {}),
-          };
-          dispatch(receiveIncomingNearbyAlert(nearbyPayload));
-          return;
-        }
-
-        if (data.type === 'FALL_ALERT' || data.type === 'EMERGENCY_SOS') {
-          dispatch(fetchAlerts());
-          notificationService.displayEmergencyNotification({ title, body, data });
-        } else if (data.type === 'FALL_CANCELLED' || data.type === 'ALERT_CANCELLED') {
-          dispatch(fetchAlerts());
-        }
       }
+
+      if (data.type === 'NEARBY_SOS') {
+        const nearbyPayload: NearbyAlert = {
+          id: String(data.id || `nearby_${Date.now()}`),
+          incidentType: (data.incidentType as NearbyAlert['incidentType']) || 'fall',
+          title,
+          message: body,
+          latitude: Number(data.latitude) || 28.6139,
+          longitude: Number(data.longitude) || 77.209,
+          distanceMeters: Number(data.distanceMeters) || 50,
+          approxLocation: data.approxLocation || 'Within ~3km (Near your vicinity)',
+          timestamp: data.timestamp || 'Just now',
+          isPaired: false,
+          ...(data.impactG ? { impactG: Number(data.impactG) } : {}),
+        };
+        dispatch(receiveIncomingNearbyAlert(nearbyPayload));
+        return;
+      }
+
+      if (data.type === 'FALL_ALERT' || data.type === 'EMERGENCY_SOS') {
+        dispatch(fetchAlerts());
+        const latNum = data.latitude !== undefined ? Number(data.latitude) : NaN;
+        const lngNum = data.longitude !== undefined ? Number(data.longitude) : NaN;
+        notificationService.displayEmergencyNotification({
+          title,
+          body,
+          location: data.location,
+          latitude: Number.isFinite(latNum) ? latNum : null,
+          longitude: Number.isFinite(lngNum) ? lngNum : null,
+          data,
+        });
+      } else if (data.type === 'FALL_CANCELLED' || data.type === 'ALERT_CANCELLED') {
+        notificationService.stopAmbulanceSiren();
+        dispatch(fetchAlerts());
+      }
+    };
+
+    const unsubscribeMessage = notificationService.subscribeToForegroundMessages(
+      (remoteMessage) => handleIncomingPush(remoteMessage, true)
+    );
+
+    const unsubscribeOpened = notificationService.subscribeToNotificationOpened(
+      (remoteMessage) => handleIncomingPush(remoteMessage, false)
     );
 
     const unsubscribeRefresh = notificationService.subscribeToTokenRefresh((newToken) => {
@@ -168,10 +193,20 @@ export const AppNavigator: React.FC = () => {
     return () => {
       active = false;
       unsubscribeMessage();
+      unsubscribeOpened();
       unsubscribeRefresh();
+    };
+  }, [dispatch, isRestoringSession]);
+
+  useEffect(() => {
+    if (isRestoringSession || !hasLocationPermission) return;
+    const stopLocationWatch = nearbyAlertService.watchLocation((coords) => {
+      dispatch(setCurrentCoords(coords));
+    });
+    return () => {
       stopLocationWatch();
     };
-  }, [dispatch]);
+  }, [dispatch, isRestoringSession, hasLocationPermission]);
 
   useEffect(() => {
     if (!isAuthenticated || !user) return;
@@ -192,7 +227,6 @@ export const AppNavigator: React.FC = () => {
       }
       if (cancelled) return;
 
-      const authToken = (user as any)?.token;
       motionSensorService.syncNativeConfig({
         authToken,
         deviceId: getClientDeviceId(),
@@ -215,14 +249,14 @@ export const AppNavigator: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, user?.id, fcmToken, dispatch, user]);
+  }, [isAuthenticated, user?.id, user?.name, authToken, fcmToken, dispatch]);
 
   if (isRestoringSession) {
     return (
       <View style={[styles.container, styles.splashContainer]}>
         <StatusBar barStyle="light-content" />
         <FallAlertLogo size={76} />
-        <Text style={styles.splashTitle}>DropAlert</Text>
+        <Text style={styles.splashTitle}>Taavee</Text>
         <Text style={styles.splashSubtitle}>Always-On Fall Protection</Text>
         <ActivityIndicator size="large" color="#3B82F6" style={styles.splashLoader} />
       </View>

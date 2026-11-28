@@ -13,16 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FallAlertLogo } from '../components/Icons';
 import { useAppDispatch, useAppSelector } from '../redux/hooks';
-import {
-  syncCommunityNetworkToggle,
-  simulateNearbyTestAlert,
-  broadcast100mSOSThunk,
-  refreshCurrentLocation,
-} from '../redux/slices/nearbyAlertSlice';
 import { setMonitoring } from '../redux/slices/fallSlice';
-import { triggerEmergencyAlert } from '../redux/slices/alertSlice';
-import fallMonitorRuntime from '../services/fallMonitorRuntime';
-import motionSensorService from '../services/motionSensor';
 
 interface HomeScreenProps {
   userName?: string;
@@ -50,8 +41,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const sensorAvailable = useAppSelector((state) => state.fall.sensorAvailable);
   const hasGyroscope = useAppSelector((state) => state.fall.hasGyroscope);
   const unreadCount = useAppSelector((state) => state.alert.unreadCount);
-  const { isCommunityNetworkActive, isBroadcasting, currentCoords, activeMeshCount, isLocating } =
-    useAppSelector((state) => state.nearbyAlert);
 
   const displayName = authUser?.name || userName || 'User';
   const avatarInitial = displayName.trim().charAt(0).toUpperCase() || 'U';
@@ -61,88 +50,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     dispatch(setMonitoring(val));
   };
 
-  const handleSimulateFiveStageFall = () => {
-    if (!isMonitoringActive) {
-      Alert.alert(
-        'Monitoring Paused',
-        'Please enable Fall Detection first to test the 5-stage fall detector.',
-        [{ text: 'OK' }]
-      );
-      return;
-    }
-    fallMonitorRuntime.simulateFiveStageFall(sensitivity, dispatch);
-  };
-
-  const handleTestNativeLockscreenAlert = () => {
-    if (!isMonitoringActive) {
-      Alert.alert(
-        'Monitoring Paused',
-        'Please enable Fall Detection first.',
-        [{ text: 'OK' }]
-      );
-      return;
-    }
-    motionSensorService.simulateNativeFall();
-  };
-
   const stageLabelMap: Record<string, string> = {
     normal: 'Normal (Monitoring)',
     free_fall: 'Stage 2: Free Fall...',
     impact: 'Stage 3: Impact Spike!',
     confirmation: 'Stage 4: Checking Stillness...',
     alert: 'Stage 5: Alert Triggered',
-  };
-
-  const handleToggleCommunity = (val: boolean) => {
-    dispatch(syncCommunityNetworkToggle(val));
-  };
-
-  const handleTest100mAlert = async () => {
-    if (!isCommunityNetworkActive) {
-      Alert.alert(
-        '3km Network Paused',
-        'Please enable the 3km Bystander Network toggle first to receive and test nearby alerts.',
-        [{ text: 'OK' }]
-      );
-      return;
-    }
-    try {
-      await dispatch(simulateNearbyTestAlert(650)).unwrap();
-    } catch (err: any) {
-      Alert.alert('Location Needed', err?.message || err || 'Please allow GPS location to test nearby alerts.');
-    }
-  };
-
-  const handleBroadcastSOS = async () => {
-    try {
-      const nearbyRes = await dispatch(broadcast100mSOSThunk()).unwrap();
-      let pairedNote = '';
-      if (devices.length > 0) {
-        try {
-          await dispatch(
-            triggerEmergencyAlert({
-              title: 'Emergency SOS Triggered',
-              message: `${displayName} requested urgent emergency assistance.`,
-              severity: 'Critical',
-              type: 'emergency',
-              location: currentCoords
-                ? `${currentCoords.latitude.toFixed(4)}, ${currentCoords.longitude.toFixed(4)}`
-                : undefined,
-            })
-          ).unwrap();
-          pairedNote = `\nPaired devices notified: ${devices.length}`;
-        } catch {
-          // Non-fatal if paired alert fails while nearby succeeds
-        }
-      }
-      Alert.alert(
-        '🚨 3km Broadcast Sent',
-        `Emergency SOS sent to DropAlert devices within 3 kilometers.\n\nNearby active devices reached: ${nearbyRes.devicesNotified}${pairedNote}`,
-        [{ text: 'OK' }]
-      );
-    } catch (err: any) {
-      Alert.alert('Broadcast Failed', err?.message || 'Unable to reach backend server.');
-    }
   };
 
   const handleBellPress = () => {
@@ -299,31 +212,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               style={Platform.OS === 'ios' ? {} : { transform: [{ scale: 1.1 }] }}
             />
           </View>
-
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <TouchableOpacity
-              style={[styles.simulateFallBtn, { flex: 1 }]}
-              activeOpacity={0.8}
-              onPress={handleSimulateFiveStageFall}
-            >
-              <Text style={styles.simulateFallBtnText}>
-                🧪 In-App Demo
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.simulateFallBtn,
-                { flex: 1, backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
-              ]}
-              activeOpacity={0.8}
-              onPress={handleTestNativeLockscreenAlert}
-            >
-              <Text style={[styles.simulateFallBtnText, { color: '#DC2626' }]}>
-                🔔 Lock-Screen Demo
-              </Text>
-            </TouchableOpacity>
-          </View>
         </View>
 
         {/* Status Row */}
@@ -384,82 +272,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </View>
           <Text style={styles.chevronRight}>›</Text>
         </TouchableOpacity>
-
-        {/* 3km Bystander Community Network Card */}
-        <View style={[styles.card, styles.proximityCard]}>
-          <View style={styles.proximityHeader}>
-            <View style={styles.proximityLeft}>
-              <View style={styles.proximityIconBadge}>
-                <Text style={styles.proximityGlyph}>🛡️</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.cardTitle}>3km Bystander Network</Text>
-                <Text style={styles.proximitySubtitle}>
-                  {isCommunityNetworkActive
-                    ? `Active • Alerting devices within ~3km${
-                        activeMeshCount !== null ? ` (${activeMeshCount} nearby)` : ''
-                      }`
-                    : 'Disabled • Not listening to nearby devices'}
-                </Text>
-              </View>
-            </View>
-            <Switch
-              value={isCommunityNetworkActive}
-              onValueChange={handleToggleCommunity}
-              trackColor={{ false: '#CBD5E1', true: '#0062FF' }}
-              thumbColor="#FFFFFF"
-              style={Platform.OS === 'ios' ? {} : { transform: [{ scale: 1.05 }] }}
-            />
-          </View>
-
-          <View style={styles.bystanderInfoBox}>
-            <Text style={styles.bystanderInfoText}>
-              💡 <Text style={{ fontWeight: '700' }}>No pairing needed:</Text> Even if other users haven't paired with you, if they have DropAlert installed, any emergency within ~3km will alert both of you.
-            </Text>
-            {currentCoords ? (
-              <TouchableOpacity
-                onPress={() => dispatch(refreshCurrentLocation())}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.gpsCoordsText}>
-                  📍 Location: {currentCoords.latitude.toFixed(4)}°N, {currentCoords.longitude.toFixed(4)}°E (Safety Radius: 3km)
-                </Text>
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity
-                onPress={() => dispatch(refreshCurrentLocation())}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.gpsCoordsText, styles.gpsCoordsAcquiring]}>
-                  {isLocating
-                    ? '📍 Acquiring real GPS location...'
-                    : '📍 Location: Tap to acquire GPS location 🔄'}
-                </Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          <View style={styles.proximityActionRow}>
-            <TouchableOpacity
-              style={styles.testAlertBtn}
-              activeOpacity={0.8}
-              onPress={handleTest100mAlert}
-            >
-              <Text style={styles.testAlertBtnText}>🔔 Test 3km Alert</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.broadcastSosBtn, isBroadcasting && { opacity: 0.7 }]}
-              activeOpacity={0.8}
-              disabled={isBroadcasting}
-              onPress={handleBroadcastSOS}
-            >
-              <Text style={styles.broadcastSosBtnText}>
-                {isBroadcasting ? 'Broadcasting...' : '🚨 Broadcast 3km SOS'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
 
         {onLogout ? (
           <TouchableOpacity

@@ -12,8 +12,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlertCard } from '../components/AlertCard';
 import { useAppDispatch, useAppSelector } from '../redux/hooks';
-import { dismissAlert, fetchAlerts } from '../redux/slices/alertSlice';
+import { fetchAlerts } from '../redux/slices/alertSlice';
 import { Alert as AlertModel } from '../types/Alert';
+import { openLocationInMaps, parseCoordsFromText } from '../services/notifications';
 
 interface AlertHistoryScreenProps {
   onBack: () => void;
@@ -74,15 +75,21 @@ export const AlertHistoryScreen: React.FC<AlertHistoryScreenProps> = ({
   });
 
   const handleCardPress = (item: AlertModel) => {
+    const coords = parseCoordsFromText(item.location) || parseCoordsFromText(item.message);
     Alert.alert(
       item.title,
       `Time: ${formatAlertTime(item.timestamp)}\nSeverity: ${item.severity}\nStatus: ${item.status}\nDevice: ${item.device || 'Unknown'}\nDetails: ${item.location || item.message || 'Fall alert event'}`,
       [
-        ...(item.status !== 'dismissed'
+        ...(coords
           ? [
               {
-                text: 'Dismiss',
-                onPress: () => dispatch(dismissAlert(item.id)),
+                text: 'Open in Maps',
+                onPress: () =>
+                  openLocationInMaps(
+                    coords.latitude,
+                    coords.longitude,
+                    `${item.device || 'Taavee'} Fall Location`
+                  ),
               },
             ]
           : []),
@@ -152,7 +159,8 @@ export const AlertHistoryScreen: React.FC<AlertHistoryScreenProps> = ({
               key={item.id}
               title={item.title}
               timestamp={formatAlertTime(item.timestamp)}
-              severity={item.severity === 'Critical' ? 'High' : item.severity}
+              severity={item.severity}
+              location={item.location}
               isHighlighted={item.isHighlighted}
               onPress={() => handleCardPress(item)}
             />

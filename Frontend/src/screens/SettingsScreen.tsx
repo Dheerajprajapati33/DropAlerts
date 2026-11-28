@@ -15,7 +15,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppDispatch, useAppSelector } from '../redux/hooks';
-import { syncCommunityNetworkToggle } from '../redux/slices/nearbyAlertSlice';
 import { deleteUserAccount, updateUserProfile } from '../redux/slices/authSlice';
 import { setSensitivity } from '../redux/slices/fallSlice';
 import {
@@ -47,9 +46,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const sensitivity = useAppSelector((state) => state.fall.sensitivity);
   const alertSound = useAppSelector((state) => state.notification.alertSoundEnabled);
   const vibration = useAppSelector((state) => state.notification.vibrationEnabled);
-  const isCommunityNetworkActive = useAppSelector(
-    (state) => state.nearbyAlert.isCommunityNetworkActive
-  );
 
   const [activeTab, setActiveTab] = useState<'home' | 'devices' | 'history' | 'settings'>('settings');
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -293,56 +289,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               style={Platform.OS === 'ios' ? {} : { transform: [{ scale: 1.05 }] }}
             />
           </View>
-        </View>
-
-        <View style={styles.cardGroup}>
-          <View style={styles.settingRow}>
-            <View style={styles.leftRow}>
-              <View style={[styles.iconBox, { backgroundColor: '#EFF6FF' }]}>
-                <Text style={{ fontSize: 18 }}>🛡️</Text>
-              </View>
-              <View style={styles.textGroup}>
-                <Text style={styles.rowTitle}>3km Bystander Network</Text>
-                <Text style={styles.rowSubtitle}>
-                  Alert nearby un-paired devices within 3km
-                </Text>
-              </View>
-            </View>
-            <Switch
-              value={isCommunityNetworkActive}
-              onValueChange={(val) => {
-                dispatch(syncCommunityNetworkToggle(val));
-              }}
-              trackColor={{ false: '#CBD5E1', true: '#0062FF' }}
-              thumbColor="#FFFFFF"
-              style={Platform.OS === 'ios' ? {} : { transform: [{ scale: 1.05 }] }}
-            />
-          </View>
-
-          <View style={styles.rowDivider} />
-
-          <TouchableOpacity
-            style={styles.settingRow}
-            activeOpacity={0.7}
-            onPress={() =>
-              Alert.alert(
-                '3km Safety Mesh',
-                'When active, your phone will alert any user within 3 kilometers if a severe fall or SOS occurs, even if they are not in your paired contacts.\n\nRange: ~3 Kilometers\nNetwork: Geo-Targeted Push',
-                [{ text: 'Got It' }]
-              )
-            }
-          >
-            <View style={styles.leftRow}>
-              <View style={[styles.iconBox, { backgroundColor: '#EFF6FF' }]}>
-                <Text style={{ fontSize: 18 }}>📍</Text>
-              </View>
-              <Text style={styles.rowTitle}>Proximity Radius</Text>
-            </View>
-            <View style={styles.rightRow}>
-              <Text style={styles.valueText}>100 Meters</Text>
-              <Text style={styles.chevron}>›</Text>
-            </View>
-          </TouchableOpacity>
         </View>
 
         <View style={styles.cardGroup}>

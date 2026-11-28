@@ -1,6 +1,6 @@
-# DropAlerts
+# Taavee
 
-DropAlerts application containing both Backend and Frontend.
+Taavee application containing both Backend and Frontend.
 
 ## Project Structure
 
